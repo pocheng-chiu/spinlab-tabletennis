@@ -7,9 +7,39 @@
 <link rel="icon" href="data:,">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Noto+Sans+TC:wght@300;400;500;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=6">
 </head>
-<body data-mode="loading">
+<body data-mode="loading" class="cover">
+<section id="cover">
+  <canvas id="coverSim" aria-hidden="true"></canvas>
+  <div class="cv-top"><span class="logo">SPINLAB</span><span>TABLE TENNIS PERFORMANCE ANALYSIS</span></div>
+  <div class="cv-copy">
+    <p class="eyebrow">桌球比賽分析台</p>
+    <h1>每一拍<br>都看得見</h1>
+    <p class="lead">上傳實拍影片，追出球路、還原 3D 落點，<br>逐拍讀懂球種、旋轉與節奏。</p>
+    <div class="cv-actions">
+      <button class="btn solid" id="enterBtn">進入分析台</button>
+      <label class="btn" for="file">分析我的影片</label>
+    </div>
+  </div>
+  <svg class="paddle" viewBox="0 0 300 380" aria-hidden="true">
+    <defs>
+      <radialGradient id="rubber" cx="38%" cy="32%" r="75%"><stop offset="0" stop-color="#d9363f"/><stop offset=".6" stop-color="#a81b25"/><stop offset="1" stop-color="#6d0d15"/></radialGradient>
+      <linearGradient id="wood" x1="0" x2="1"><stop offset="0" stop-color="#8a5a2c"/><stop offset=".45" stop-color="#d9a86a"/><stop offset="1" stop-color="#7a4a22"/></linearGradient>
+      <radialGradient id="celluloid" cx="36%" cy="30%" r="70%"><stop offset="0" stop-color="#ffffff"/><stop offset=".65" stop-color="#e6e2d8"/><stop offset="1" stop-color="#8f8b82"/></radialGradient>
+    </defs>
+    <g transform="rotate(34 150 190)">
+      <path d="M128 222 L172 222 L168 250 L172 338 Q172 354 150 354 Q128 354 128 338 L132 250 Z" fill="url(#wood)"/>
+      <path d="M141 250 L139 348 M159 250 L161 348" stroke="#5c3517" stroke-width="3" opacity=".55" fill="none"/>
+      <path d="M150 26 C212 26 250 72 250 130 C250 182 214 212 184 224 Q172 229 170 238 L130 238 Q128 229 116 224 C86 212 50 182 50 130 C50 72 88 26 150 26 Z" fill="#c99a62"/>
+      <path d="M150 31 C208 31 245 75 245 130 C245 178 212 208 180 220 L120 220 C88 208 55 178 55 130 C55 75 92 31 150 31 Z" fill="url(#rubber)"/>
+      <path d="M118 219 L182 219" stroke="#2a1508" stroke-width="3"/>
+    </g>
+    <circle cx="52" cy="300" r="27" fill="url(#celluloid)"/>
+  </svg>
+  <ul class="cv-facts"><li><b>01</b>球路追蹤</li><li><b>02</b>3D 落點還原</li><li><b>03</b>發球旋轉推估</li><li><b>04</b>逐拍戰術報告</li></ul>
+</section>
+
 <header>
   <a class="logo" href="./">SPINLAB</a>
   <span class="sub">桌球比賽分析</span>
@@ -47,10 +77,10 @@
   <section class="calib panel">
     <div>
       <h3 id="calibStep"></h3>
-      <p>在影像上依序點四個桌角。「左端」指畫面中偏左那一端的端線。</p>
+      <p>系統會先自動找球桌；找不準時再自己點。「左端」指畫面中偏左那一端的端線。</p>
       <p id="calibInfo"></p>
       <label>換一格看得清楚的畫面<input id="calibSeek" type="range" min="0" max="1000" value="0"></label>
-      <div class="actions"><button class="btn solid" id="runBtn">開始分析</button><button class="btn" id="undoBtn">復原上一點</button></div>
+      <div class="actions"><button class="btn solid" id="runBtn">開始分析</button><button class="btn" id="manualBtn">自己點</button><button class="btn" id="undoBtn">復原上一點</button><button class="btn" id="autoBtn">重新自動偵測</button></div>
     </div>
     <svg id="diagram" viewBox="0 0 220 140" aria-label="桌角順序示意">
       <polygon points="45,30 175,30 205,110 15,110"/><line x1="110" y1="30" x2="110" y2="110"/>
@@ -128,12 +158,13 @@
 <div id="toast" role="status"></div>
 <div class="dropmask">放開以分析這支影片</div>
 
-<script src="js/match.js"></script>
-<script src="js/analysis.js"></script>
-<script src="js/vision.js"></script>
-<script src="js/scene.js"></script>
-<script src="js/overlay.js"></script>
-<script src="js/sim.js"></script>
-<script src="js/app.js"></script>
+<script src="js/match.js?v=6"></script>
+<script src="js/analysis.js?v=6"></script>
+<script src="js/vision.js?v=6"></script>
+<script src="js/scene.js?v=6"></script>
+<script src="js/overlay.js?v=6"></script>
+<script src="js/sim.js?v=6"></script>
+<script src="js/app.js?v=6"></script>
+<script src="js/cover.js?v=6"></script>
 </body>
 </html>

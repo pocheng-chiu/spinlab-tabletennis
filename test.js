@@ -37,4 +37,17 @@ assert.deepStrictEqual(rallies[0].shots.map(s => s.side), [0, 1, 0]);
 assert.ok(rallies[0].shots.every(s => s.land));
 assert.strictEqual(A.judge(rallies[0], 'A', true).winner, 'A');
 
+// 自動找桌角：藍色梯形，右近角被白色方塊擋住
+{
+  const w = 640, h = 360, img = new Uint8ClampedArray(w * h * 4).fill(130);
+  const quad = [[210, 175], [415, 175], [465, 225], [162, 225]];
+  const inside = (x, y) => quad.every((a, i) => { const b = quad[(i + 1) % 4]; return (b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0]) >= 0; });
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    if (inside(x, y) && !(x > 440 && y > 208)) img.set([30, 50, 140, 255], (y * w + x) * 4);
+  }
+  const found = A.findTable(img, w, h);
+  assert.ok(found, '要找得到球桌');
+  found.forEach((c, i) => assert.ok(Math.hypot(c[0] - quad[i][0], c[1] - quad[i][1]) < 5, `桌角 ${i + 1} 偏差過大 ${c}`));
+}
+
 console.log('all tests passed');

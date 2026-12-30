@@ -6,7 +6,7 @@
 
   function create(canvas) {
     const g = canvas.getContext('2d');
-    const view = { yaw: 0, pitch: 24, ty: 0, tp: 24, zoom: 1 };
+    const view = { yaw: 0, pitch: 24, ty: 0, tp: 24, zoom: 1, cx: 0.5, cy: 0.52 };
     let drag = null;
     canvas.addEventListener('pointerdown', e => { drag = [e.clientX, e.clientY, view.ty, view.tp]; canvas.setPointerCapture(e.pointerId); });
     canvas.addEventListener('pointermove', e => {
@@ -22,7 +22,7 @@
       const x1 = x * Math.cos(a) - y * Math.sin(a), y1 = x * Math.sin(a) + y * Math.cos(a);
       const depth = 620 - (y1 * Math.cos(b) + h * Math.sin(b));
       const f = (canvas.width * 1.1 * view.zoom) / Math.max(60, depth);
-      return [canvas.width / 2 + x1 * f, canvas.height * 0.52 - (h * Math.cos(b) - y1 * Math.sin(b)) * f, f];
+      return [canvas.width * view.cx + x1 * f, canvas.height * view.cy - (h * Math.cos(b) - y1 * Math.sin(b)) * f, f];
     }
     const path = pts => { g.beginPath(); pts.forEach((p, i) => { const q = project(...p); i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]); }); };
     const line = (pts, color, width) => { path(pts); g.strokeStyle = color; g.lineWidth = width; g.stroke(); };
@@ -98,6 +98,7 @@
 
     return {
       render,
+      orbit(yaw, pitch, zoom, cx, cy) { Object.assign(view, { yaw, pitch, ty: yaw, tp: pitch, zoom, cx, cy }); },
       setView(name) { const v = VIEWS[name]; view.ty = v[0]; view.tp = v[1]; view.zoom = name === 'top' ? 1.05 : 1; },
     };
   }

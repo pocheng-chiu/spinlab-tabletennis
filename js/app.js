@@ -196,6 +196,13 @@
     ctx.beginPath(); pts.forEach((p, i) => (i ? ctx.lineTo(...p) : ctx.moveTo(...p)));
     if (pts.length === 4) { ctx.closePath(); ctx.fillStyle = 'rgba(233,179,95,.14)'; ctx.fill(); }
     ctx.stroke();
+    if (S.mode === 'calibrate' && pts.length < 4) {
+      const hint = `請直接點畫面：第 ${pts.length + 1} 個桌角（${['左端遠側', '右端遠側', '右端近側', '左端近側'][pts.length]}）`;
+      ctx.font = `600 ${Math.round(W / 40)}px ${Overlay.FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      const tw = ctx.measureText(hint).width + 40;
+      ctx.fillStyle = 'rgba(10,11,13,.85)'; ctx.fillRect((W - tw) / 2, 18, tw, W / 20);
+      ctx.fillStyle = '#f1efe9'; ctx.fillText(hint, W / 2, 18 + W / 40);
+    }
     pts.forEach((p, i) => {
       ctx.beginPath(); ctx.arc(p[0], p[1], 11, 0, 7); ctx.fillStyle = C.A; ctx.fill();
       ctx.fillStyle = '#0a0b0d'; ctx.font = '700 13px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -289,7 +296,7 @@
 
   // ---------- 播放控制 ----------
   function setPlaying(p) {
-    p ? video.play().catch(() => {}) : video.pause();
+    p && !document.body.classList.contains('cover') ? video.play().catch(() => {}) : video.pause();
   }
   function seekTo(t) {
     S.lastIdx = null;
@@ -379,15 +386,30 @@
     }
     S.duration = video.duration;
     show('calibrate');
-    video.currentTime = Math.min(1, S.duration / 2);
-    $('calibInfo').textContent = `影片長度 ${fmt(S.duration)}，完整分析大約需要同樣或更短的時間`;
+    $('calibInfo').textContent = '';
+    updateCalib();
+    await detectCorners();
+  }
+
+  async function detectCorners() {
+    S.corners = []; S.detecting = true; updateCalib();
+    $('calibInfo').textContent = '正在自動尋找球桌…';
+    const url = video.src;
+    const found = await Vision.autoCorners(video);
+    if (video.src !== url || S.mode !== 'calibrate') return;
+    S.detecting = false;
+    await Vision.seek(video, Math.min(1, S.duration / 2));
+    // 使用者已經自己開始點就不要蓋掉
+    if (found && !S.corners.length) S.corners = found;
+    $('calibInfo').textContent = found ? '已自動標出桌角。框線貼合球桌就按「開始分析」，不準就按「自己點」。' : '找不到球桌，請在影像上依序點四個桌角。';
     updateCalib();
   }
 
   function updateCalib() {
     const steps = ['左端・遠側角', '右端・遠側角', '右端・近側角', '左端・近側角'];
     $('calibStep').textContent = S.corners.length < 4 ? `點第 ${S.corners.length + 1} 個桌角：${steps[S.corners.length]}` : '桌角完成，可以開始分析';
-    $('runBtn').disabled = S.corners.length < 4;
+    $('runBtn').textContent = S.corners.length < 4 ? `開始分析（桌角 ${S.corners.length}/4）` : '開始分析';
+    $('runBtn').classList.toggle('waiting', S.corners.length < 4);
     document.querySelectorAll('#diagram circle').forEach((el, i) => {
       el.classList.toggle('done', i < S.corners.length);
       el.classList.toggle('next', i === S.corners.length);
@@ -395,6 +417,10 @@
   }
 
   async function runFull() {
+    if (S.corners.length < 4) {
+      $('screen').scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return toast(`請先在影片畫面上點桌角，還差 ${4 - S.corners.length} 個`);
+    }
     video.pause();
     S.abort = new AbortController();
     const signal = S.abort.signal;
@@ -632,6 +658,8 @@
     S.corners.push([x, y]); updateCalib();
   });
   $('undoBtn').onclick = () => { S.corners.pop(); updateCalib(); };
+  $('manualBtn').onclick = () => { S.corners = []; $('calibInfo').textContent = '請依序點四個桌角。'; updateCalib(); };
+  $('autoBtn').onclick = () => { if (!S.detecting) detectCorners(); };
   $('runBtn').onclick = runFull;
   $('cancelBtn').onclick = () => { S.abort?.abort(); show('calibrate'); };
   $('calibSeek').oninput = e => { video.currentTime = (e.target.value / 1000) * S.duration; };
@@ -692,13 +720,15 @@
   $('winB').onclick = () => setWinner(curIdx(), 'B');
 
   document.addEventListener('keydown', e => {
-    if (S.mode !== 'play' || e.metaKey || e.ctrlKey || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
+    if (document.body.classList.contains('cover') || S.mode !== 'play' || e.metaKey || e.ctrlKey || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
     if (e.code === 'Space') { e.preventDefault(); $('playBtn').click(); }
     else if (e.key === 'ArrowLeft') { e.preventDefault(); jump(-1); }
     else if (e.key === 'ArrowRight') { e.preventDefault(); jump(1); }
     else if (e.key === '1') setWinner(curIdx(), 'A');
     else if (e.key === '2') setWinner(curIdx(), 'B');
   });
+
+  window.addEventListener('spinlab:enter', () => { if (S.mode === 'play') setPlaying(true); });
 
   labels();
   show('idle');

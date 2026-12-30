@@ -41,6 +41,129 @@
     return { toTable, axis, len, origin: L, corners };
   }
 
+  // ---------- 自動找桌角 ----------
+  // 四條邊各用輪廓點擬直線再求交點：角落被球籃或人擋住也推得回來
+  function refineQuad(quad, comp, w) {
+    const rows = new Map(), cols = new Map();
+    const put = (m, k, v) => { const e = m.get(k); if (!e) m.set(k, [v, v]); else { e[0] = Math.min(e[0], v); e[1] = Math.max(e[1], v); } };
+    for (const p of comp.cells) if (comp.mask[p]) { put(rows, (p / w) | 0, p % w); put(cols, p % w, (p / w) | 0); }
+    const edge = [];
+    for (const [y, [a, b]] of rows) edge.push([a, y], [b, y]);
+    for (const [x, [a, b]] of cols) edge.push([x, a], [x, b]);
+    const lines = quad.map((a, i) => {
+      const b = quad[(i + 1) % 4], len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      let n = [(a[1] - b[1]) / len, (b[0] - a[0]) / len], c = n[0] * a[0] + n[1] * a[1];
+      const near = edge.filter(p => {
+        const t = ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / (len * len);
+        return t > 0.02 && t < 0.98 && Math.abs(n[0] * p[0] + n[1] * p[1] - c) < Math.max(10, len * 0.2);
+      });
+      // 取支持點最多的直線（方向不能偏離原邊太多），遮擋造成的假邊自然落選
+      const n0 = n, step = Math.max(1, Math.floor(near.length / 60));
+      let inliers = [];
+      for (let u = 0; u < near.length; u += step) for (let v = u + step; v < near.length; v += step) {
+        const dx = near[v][0] - near[u][0], dy = near[v][1] - near[u][1], d = Math.hypot(dx, dy);
+        if (d < len * 0.15) continue;
+        const m = [-dy / d, dx / d];
+        if (Math.abs(m[0] * n0[0] + m[1] * n0[1]) < 0.9) continue;
+        const k = m[0] * near[u][0] + m[1] * near[u][1];
+        const pts = near.filter(p => Math.abs(m[0] * p[0] + m[1] * p[1] - k) <= 1.5);
+        if (pts.length > inliers.length) inliers = pts;
+      }
+      if (inliers.length >= 10) {
+        const mx = inliers.reduce((t, p) => t + p[0], 0) / inliers.length, my = inliers.reduce((t, p) => t + p[1], 0) / inliers.length;
+        let xx = 0, xy = 0, yy = 0;
+        for (const p of inliers) { xx += (p[0] - mx) ** 2; xy += (p[0] - mx) * (p[1] - my); yy += (p[1] - my) ** 2; }
+        const ang = 0.5 * Math.atan2(2 * xy, xx - yy);
+        n = [-Math.sin(ang), Math.cos(ang)];
+        c = n[0] * mx + n[1] * my;
+      }
+      return { n, c };
+    });
+    return quad.map((p, i) => {
+      const a = lines[(i + 3) % 4], b = lines[i];
+      const det = a.n[0] * b.n[1] - a.n[1] * b.n[0];
+      if (Math.abs(det) < 0.05) return p;
+      const q = [(a.c * b.n[1] - b.c * a.n[1]) / det, (a.n[0] * b.c - b.n[0] * a.c) / det];
+      return Math.hypot(q[0] - p[0], q[1] - p[1]) < w * 0.08 ? q : p;
+    });
+  }
+
+  // rgba 小圖 → 最大的藍/綠色檯面 → 凸包裡面積最大的四邊形。回傳像素座標（左遠、右遠、右近、左近）或 null
+  function findTable(data, w, h) {
+    let best = null;
+    for (const [lo, hi] of [[195, 255], [120, 180]]) {
+      const mask = new Uint8Array(w * h);
+      for (let p = 0, i = 0; p < w * h; p++, i += 4) {
+        const r = data[i], g = data[i + 1], b = data[i + 2];
+        const max = Math.max(r, g, b), d = max - Math.min(r, g, b);
+        if (max < 45 || d < max * 0.4) continue;
+        let hue = max === r ? (g - b) / d : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+        hue = (hue * 60 + 360) % 360;
+        if (hue >= lo && hue <= hi) mask[p] = 1;
+      }
+      // 膨脹兩格，把球網和白線切開的兩半接起來
+      const grown = new Uint8Array(w * h);
+      for (let y = 2; y < h - 2; y++) for (let x = 2; x < w - 2; x++)
+        if (mask[y * w + x]) for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) grown[(y + dy) * w + x + dx] = 1;
+      for (let s = 0; s < w * h; s++) {
+        if (!grown[s]) continue;
+        const stack = [s], cells = [];
+        grown[s] = 0;
+        while (stack.length) {
+          const p = stack.pop();
+          cells.push(p);
+          const x = p % w;
+          for (const q of [x > 0 ? p - 1 : -1, x < w - 1 ? p + 1 : -1, p - w, p + w]) if (q >= 0 && q < w * h && grown[q]) { grown[q] = 0; stack.push(q); }
+        }
+        if (cells.length > w * h * 0.03 && (!best || cells.length > best.cells.length)) best = { cells, mask };
+      }
+    }
+    if (!best) return null;
+    // 每一列取原始色塊的最左、最右點當輪廓
+    const rows = new Map();
+    let count = 0;
+    for (const p of best.cells) {
+      if (!best.mask[p]) continue;
+      count++;
+      const x = p % w, y = (p / w) | 0, e = rows.get(y);
+      if (!e) rows.set(y, [x, x]);
+      else { e[0] = Math.min(e[0], x); e[1] = Math.max(e[1], x); }
+    }
+    const pts = [];
+    for (const [y, [a, b]] of rows) pts.push([a, y], [b, y]);
+    pts.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+    const half = list => {
+      const out = [];
+      for (const p of list) {
+        while (out.length > 1 && cross(out[out.length - 2], out[out.length - 1], p) <= 0) out.pop();
+        out.push(p);
+      }
+      return out.slice(0, -1);
+    };
+    let hull = half(pts).concat(half(pts.slice().reverse()));
+    if (hull.length < 4) return null;
+    const area = q => Math.abs(q.reduce((s, p, i) => s + p[0] * q[(i + 1) % q.length][1] - q[(i + 1) % q.length][0] * p[1], 0)) / 2;
+    // 逐一拿掉對面積貢獻最小的頂點，剩四個
+    while (hull.length > 4) {
+      let k = 0, min = Infinity;
+      for (let i = 0; i < hull.length; i++) {
+        const t = Math.abs(cross(hull[(i + hull.length - 1) % hull.length], hull[i], hull[(i + 1) % hull.length]));
+        if (t < min) { min = t; k = i; }
+      }
+      hull.splice(k, 1);
+    }
+    const fill = count / area(hull);
+    if (fill < 0.7 || area(hull) < w * h * 0.03) return null;
+    hull = refineQuad(hull, best, w);
+    const byY = hull.slice().sort((a, b) => a[1] - b[1]);
+    const [farL, farR] = byY.slice(0, 2).sort((a, b) => a[0] - b[0]);
+    const [nearL, nearR] = byY.slice(2).sort((a, b) => a[0] - b[0]);
+    // 只接受側面視角：長邊要明顯是水平的那兩條
+    if (farR[0] - farL[0] < (nearL[1] - farL[1]) * 1.5) return null;
+    return [farL, farR, nearR, nearL];
+  }
+
   // ---------- 球軌跡 ----------
   // frames: [{t, fi, cands:[{x,y}]}]。只留下「快、方向一致」的飛行段；長度單位一律相對球桌在畫面中的長度。
   function findFlights(frames, model) {
@@ -219,7 +342,7 @@
     return { length, lane, guess, speed: s.speed };
   }
 
-  const api = { TABLE_L, TABLE_W, NET_U, SPINS, STROKES, TABLE_CORNERS, homography, tableModel, findFlights, findBounces, bounceKick, estimateSpin, buildRally, buildRallies, judge, serveInfo, classifyStroke, depthName, laneName };
+  const api = { TABLE_L, TABLE_W, NET_U, SPINS, STROKES, TABLE_CORNERS, homography, tableModel, findTable, findFlights, findBounces, bounceKick, estimateSpin, buildRally, buildRallies, judge, serveInfo, classifyStroke, depthName, laneName };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Analysis = api;
 })(this);

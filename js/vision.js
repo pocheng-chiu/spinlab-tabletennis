@@ -259,5 +259,27 @@
     }
   }
 
-  window.Vision = { scan, seek, analyzeSpin };
+  // 多個時間點做逐像素中位數合成：走動的選手會消失，只剩球桌等固定物，再找桌角
+  async function autoCorners(video) {
+    const w = W, h = Math.round((video.videoHeight * W) / video.videoWidth);
+    const canvas = document.createElement('canvas');
+    canvas.width = w; canvas.height = h;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    const frames = [];
+    for (let i = 0; i < 9; i++) {
+      await seek(video, video.duration * (0.06 + i * 0.11));
+      ctx.drawImage(video, 0, 0, w, h);
+      frames.push(ctx.getImageData(0, 0, w, h).data);
+    }
+    const img = new Uint8ClampedArray(w * h * 4), v = new Array(frames.length);
+    for (let i = 0; i < img.length; i++) {
+      for (let k = 0; k < frames.length; k++) v[k] = frames[k][i];
+      v.sort((a, b) => a - b);
+      img[i] = v[v.length >> 1];
+    }
+    const c = Analysis.findTable(img, w, h);
+    return c && c.map(p => [p[0] / w, p[1] / h]);
+  }
+
+  window.Vision = { scan, seek, analyzeSpin, autoCorners };
 })();
