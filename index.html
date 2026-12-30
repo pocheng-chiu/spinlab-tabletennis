@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SPINLAB｜桌球比賽分析</title>
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Noto+Sans+TC:wght@300;400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-mode="loading">
+<header>
+  <a class="logo" href="./">SPINLAB</a>
+  <span class="sub">桌球比賽分析</span>
+  <nav>
+    <button class="btn" id="backBtn">範例比賽</button>
+    <label class="btn solid">分析其他影片<input id="file" type="file" accept="video/*,.mov,.mp4" hidden></label>
+  </nav>
+</header>
+
+<section class="hero">
+  <h1>上傳一場桌球，取得逐拍分析</h1>
+  <p>側面固定機位、整張球桌入鏡。影片只在你的電腦處理。</p>
+  <button class="btn" id="sampleBtn">載入範例比賽</button>
+</section>
+
+<main>
+  <section class="live">
+    <div class="side A" id="sideA"><span id="labelA"></span><b id="liveA">0</b></div>
+    <div class="mid"><span id="liveGames">局數 0 – 0</span><small>比分為系統推估，可逐分修正</small></div>
+    <div class="side B" id="sideB"><b id="liveB">0</b><span id="labelB"></span></div>
+  </section>
+
+  <section class="duo">
+    <figure class="panel">
+      <figcaption>實拍影像<span id="time">0:00</span></figcaption>
+      <div id="screen"><video id="video" playsinline preload="auto" muted></video><canvas id="stage" width="1280" height="720"></canvas></div>
+    </figure>
+    <figure class="panel simbox">
+      <figcaption>3D 球路模擬<span class="views"><button data-view="broadcast" class="on">轉播</button><button data-view="side">側面</button><button data-view="top">俯視</button><button data-view="end">端線</button></span></figcaption>
+      <canvas id="sim" width="960" height="540"></canvas>
+      <p class="hint">由單一鏡頭推估・拖曳可旋轉</p>
+    </figure>
+  </section>
+
+  <section class="calib panel">
+    <div>
+      <h3 id="calibStep"></h3>
+      <p>在影像上依序點四個桌角。「左端」指畫面中偏左那一端的端線。</p>
+      <p id="calibInfo"></p>
+      <label>換一格看得清楚的畫面<input id="calibSeek" type="range" min="0" max="1000" value="0"></label>
+      <div class="actions"><button class="btn solid" id="runBtn">開始分析</button><button class="btn" id="undoBtn">復原上一點</button></div>
+    </div>
+    <svg id="diagram" viewBox="0 0 220 140" aria-label="桌角順序示意">
+      <polygon points="45,30 175,30 205,110 15,110"/><line x1="110" y1="30" x2="110" y2="110"/>
+      <circle cx="45" cy="30" r="10"/><text x="45" y="34">1</text><circle cx="175" cy="30" r="10"/><text x="175" y="34">2</text>
+      <circle cx="205" cy="110" r="10"/><text x="205" y="114">3</text><circle cx="15" cy="110" r="10"/><text x="15" y="114">4</text>
+    </svg>
+  </section>
+
+  <section class="progress panel">
+    <div class="meter"><i id="bar"></i></div><span id="scanText"></span><button class="btn" id="cancelBtn">取消</button>
+  </section>
+
+  <section class="transport panel play">
+    <div class="bar">
+      <button class="btn" id="prevBtn">上一回合</button>
+      <button class="btn solid" id="playBtn">播放</button>
+      <button class="btn" id="nextBtn">下一回合</button>
+      <select id="speed" aria-label="播放速度"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="1.5">1.5×</option><option value="2">2×</option></select>
+      <button class="btn" id="muteBtn">開聲音</button>
+      <span class="grow"></span>
+      <button class="btn" id="hudBtn">球路疊圖</button>
+      <button class="btn" id="recBtn">匯出分析影片</button>
+    </div>
+    <div id="track"><div id="timeline"></div><i id="playhead"></i></div>
+  </section>
+
+  <section class="metrics play">
+    <div><span>回合</span><b id="mRally">—</b></div>
+    <div><span>拍數</span><b id="mShots">0</b></div>
+    <div><span>本拍球種</span><b id="mType">—</b></div>
+    <div><span>球速 km/h</span><b id="mSpeed">—</b></div>
+    <div><span>過網高度 cm</span><b id="mNet">—</b></div>
+    <div class="serve"><span>發球</span><b id="mServe">—</b><small id="mWhy"></small></div>
+  </section>
+
+  <section class="rally panel play">
+    <div class="head"><h3>本回合</h3><span id="mResult"></span></div>
+    <ol id="shotStrip"></ol>
+    <canvas id="profile" width="1200" height="130"></canvas>
+    <div class="quick">
+      <span>得分</span><button class="btn" id="winA">A 得分（1）</button><button class="btn" id="winB">B 得分（2）</button>
+      <span>發球旋轉</span>
+      <button class="btn" data-spin="下旋">下旋</button><button class="btn" data-spin="側下旋">側下旋</button><button class="btn" data-spin="側上旋">側上旋</button><button class="btn" data-spin="上旋">上旋</button><button class="btn" data-spin="不轉">不轉</button><button class="btn" data-spin="逆旋轉">逆旋轉</button>
+    </div>
+  </section>
+
+  <div id="results" hidden>
+    <section class="tiles" id="tiles"></section>
+    <section class="grid">
+      <div class="panel card"><h3>比分走勢</h3><canvas id="flow" width="640" height="300"></canvas></div>
+      <div class="panel card"><h3>落點分佈</h3><canvas id="heat" width="640" height="420"></canvas></div>
+      <div class="panel card"><h3>發球球種</h3><div id="serves" class="bars"></div></div>
+      <div class="panel card"><h3>擊球球種 <small>A / B</small></h3><div id="strokes" class="bars"></div></div>
+      <div class="panel card wide"><h3>戰術重點</h3><ul id="advice"></ul></div>
+    </section>
+    <details class="panel card">
+      <summary>比賽設定</summary>
+      <div class="setup">
+        <label>A 選手（第一局左端）<input id="nameA" maxlength="8"></label>
+        <label>B 選手（第一局右端）<input id="nameB" maxlength="8"></label>
+        <label>第一局先發球<select id="firstServer"><option value="A">A</option><option value="B">B</option></select></label>
+        <label>換局時<span class="check"><input type="checkbox" id="swap" checked> 兩人交換球桌端</span></label>
+        <label>賽制<select id="bestOf"><option value="3">三戰兩勝</option><option value="5" selected>五戰三勝</option><option value="7">七戰四勝</option></select></label>
+      </div>
+    </details>
+    <section class="panel card">
+      <div class="head"><h3>逐回合紀錄 <small id="scoreline"></small></h3><div><button class="btn" id="csvBtn">下載 CSV</button> <button class="btn" id="jsonBtn">下載 JSON</button></div></div>
+      <p class="muted">點名字改得分者、點球種切換、用 −／＋ 修拍數，比分與統計會立刻重算。</p>
+      <div class="scroll"><table><thead><tr><th>回合</th><th>發球</th><th>發球球種</th><th>拍數</th><th>球路</th><th>得分</th><th>原因</th><th>比分</th><th></th></tr></thead><tbody id="rallyBody"></tbody></table></div>
+    </section>
+    <p class="muted foot">回合、落點、球速、高度與 3D 路徑都是單鏡頭影像推估值。發球旋轉依揮拍方向與落桌球速推估，側旋與假動作無法判斷。</p>
+  </div>
+</main>
+
+<div id="toast" role="status"></div>
+<div class="dropmask">放開以分析這支影片</div>
+
+<script src="js/match.js"></script>
+<script src="js/analysis.js"></script>
+<script src="js/vision.js"></script>
+<script src="js/scene.js"></script>
+<script src="js/overlay.js"></script>
+<script src="js/sim.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
